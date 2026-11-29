@@ -111,7 +111,7 @@ a{color:#6f9bff}
       <input id="model" list="modelList" placeholder="название модели">
       <datalist id="modelList"></datalist>
       <div class="row" style="margin-top:10px"><button id="loadModels">Проверить ключ и загрузить модели</button></div>
-      <p class="hint">Ключ хранится только на этом телефоне.</p>
+      <p class="hint">Ключ хранится только на этом устройстве, в твоём браузере или приложении.</p>
     </div></details>
     <details class="card" open><summary>Глоссарий</summary><div>
       <textarea id="glossary" rows="7" placeholder="师兄 = старший брат-ученик&#10;林动 = Линь Дун&#10;灵气 = духовная ци"></textarea>
@@ -123,7 +123,7 @@ a{color:#6f9bff}
       <textarea id="summary" rows="7" placeholder="Что уже произошло: кто с кем враждует, кто кому кем приходится…"></textarea></div></details>
     <details class="card"><summary>Стиль перевода</summary><div>
       <textarea id="style" rows="4" placeholder="Например: обращения шисюн/шимэй оставлять; мат смягчать; ранги культивации — с заглавной."></textarea></div></details>
-    <p class="hint">Всё сохраняется на телефоне автоматически.</p>
+    <p class="hint">Всё сохраняется на этом устройстве автоматически.</p>
   </aside>
 </main>
 
@@ -150,7 +150,13 @@ let novels={}, cur=null, stopped=false, lastSrc='', lastOut='', settings={provid
 const pending={}; let seq=0;
 window.__nativeDone=(id,res)=>{const p=pending[id];if(!p)return;delete pending[id];try{p(JSON.parse(res))}catch(e){p({status:0,body:String(e)})}};
 function http(method,url,key,body){return new Promise(res=>{const id='r'+(++seq);pending[id]=res;
-  if(window.Native)Native.request(id,method,url,key,body||'');else res({status:0,body:'Нет моста Android'})})}
+  if(window.Native){Native.request(id,method,url,key,body||'');return}
+  delete pending[id];
+  // Browser (website) mode: call the service directly.
+  const h={'Authorization':'Bearer '+key,'Accept':'application/json'};if(method==='POST')h['Content-Type']='application/json';
+  if(url.includes('openrouter.ai')){h['HTTP-Referer']=location.origin;h['X-Title']='Novel Translator'}
+  fetch(url,{method,headers:h,body:method==='POST'?body:undefined}).then(async r=>res({status:r.status,body:await r.text()}))
+    .catch(e=>res({status:0,body:'Сервис не ответил или не разрешает работу из браузера. Попробуй другой сервис или приложение для Android.'}))})}
 
 async function llm(prompt){
   const p=PROVIDERS[settings.provider], key=(settings.keys[settings.provider]||'').trim(), model=(settings.models[settings.provider]||p.model||'').trim();
@@ -287,7 +293,8 @@ $('delNovel').addEventListener('click',async()=>{const n=novels[cur];const t=awa
 $('go').addEventListener('click',translate);
 $('stop').addEventListener('click',()=>{stopped=true;status('Останавливаю…')});
 $('learn').addEventListener('click',learn);
-$('copy').addEventListener('click',()=>{const t=$('out').textContent;if(!t)return;if(window.Native){Native.copy(t);status('Перевод скопирован.')}});
+$('copy').addEventListener('click',()=>{const t=$('out').textContent;if(!t)return;if(window.Native){Native.copy(t);status('Перевод скопирован.');return}
+  navigator.clipboard.writeText(t).then(()=>status('Перевод скопирован.')).catch(()=>status('Не удалось скопировать: выдели текст вручную.',true))});
 
 load();ensureOne();renderPicker();fillForm();renderSettings();
 }
