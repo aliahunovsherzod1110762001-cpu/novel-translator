@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Переводчик новелл</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm reading room, a translator's desk at night
+   IDEA: a manuscript page with a cinnabar seal; notes in the margin
+   PICTURE: the reading pane itself — original in, Russian prose out, streaming
+   COLOUR and TYPE: ink-indigo ground band, paper page, cinnabar seal accent; Literata body, Manrope UI
+   LAYOUT: top band with novel picker, then desk: notes column + page column; stacks on phones */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef0f4,#0f1218);--band:light-dark(#1d2a4d,#141b30);--page:light-dark(#ffffff,#181d27);
+--ink:light-dark(#171a21,#e7e9ee);--mute:light-dark(#5b6272,#9aa1b2);--line:light-dark(#d9dde6,#2a3140);
+--seal:#d9402b;--sealInk:#fff;--field:light-dark(#f7f8fa,#11151d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{background:var(--band);color:#eef1f8;padding:22px max(4vw,14px) 26px}
+.top{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:12px;align-items:center}
+.seal{width:44px;height:44px;border-radius:9px;background:var(--seal);color:var(--sealInk);display:grid;place-items:center;font:800 22px/1 "Literata",serif;transform:rotate(-4deg);box-shadow:0 3px 0 #0003}
+h1{font:800 clamp(24px,3.4vw,34px)/1.05 Manrope,sans-serif;margin:0;text-wrap:balance}
+.sub{color:#c5cce0;font-size:14px;margin:2px 0 0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+select,input,textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.band select{background:#ffffff14;color:#fff;border-color:#ffffff30;width:auto;max-width:62vw;min-height:44px}
+.band select option{color:#111}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--page);padding:0 16px;cursor:pointer;font-weight:700}
+.band button{background:#ffffff14;color:#fff;border-color:#ffffff30}
+button.go{background:var(--seal);color:#fff;border-color:var(--seal)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #6f9bff;outline-offset:2px}
+.desk{max-width:1240px;margin:0 auto;padding:22px max(4vw,14px) 60px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:22px}
+.card{background:var(--page);border:1px solid var(--line);border-radius:14px;padding:16px}
+details.card{padding:0}details.card>summary{padding:14px 16px;font-weight:800;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+details.card>summary::after{content:"+";color:var(--mute)}details[open].card>summary::after{content:"−"}
+details.card>div{padding:0 16px 16px}
+.notes{display:grid;gap:12px;align-content:start}
+label{display:block;font-weight:700;font-size:14px;margin:10px 0 6px}
+.hint{color:var(--mute);font-size:13px;margin:4px 0 0}
+textarea{resize:vertical;line-height:1.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>*{flex:1 1 140px}
+.page{display:grid;gap:14px;align-content:start}
+#src{min-height:180px;font-family:Literata,serif}
+.reader{background:var(--page);border:1px solid var(--line);border-radius:14px;min-height:340px;padding:clamp(18px,4vw,44px);position:relative}
+.reader::before{content:"";position:absolute;left:0;top:22px;bottom:22px;width:4px;border-radius:0 4px 4px 0;background:var(--seal);opacity:.85}
+#out{font:17px/1.75 Literata,Georgia,serif;white-space:pre-wrap;max-width:68ch}
+#out:empty::before{content:"Здесь появится перевод. Вставь текст главы выше и нажми «Перевести».";color:var(--mute);font-family:Manrope,sans-serif;font-size:15px}
+.status{font-size:14px;color:var(--mute);min-height:20px}
+.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--seal);transition:width .4s}
+.err{color:var(--seal);font-weight:700}
+.dlg{position:fixed;inset:0;background:#0008;display:none;place-items:center;padding:16px;z-index:9}
+.dlg.on{display:grid}.dlg .card{width:min(420px,100%)}
+@media(max-width:820px){.desk{grid-template-columns:minmax(0,1fr)}.page{order:-1}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.band{padding-top:max(22px,env(safe-area-inset-top))}
+.prov{display:grid;gap:4px}
+a{color:#6f9bff}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="top">
+    <div class="brand"><div class="seal">译</div><div><h1>Переводчик новелл</h1><p class="sub">Живой перевод с сохранением тона, сарказма и характера</p></div></div>
+    <div class="pick">
+      <select id="novel" aria-label="Новелла"></select>
+      <button id="newNovel">+ Новелла</button>
+      <button id="delNovel">Удалить</button>
+    </div>
+  </div>
+</header>
+
+<main class="desk">
+  <section class="page">
+    <div class="card">
+      <div class="row">
+        <div><label for="srcLang">С языка</label>
+          <select id="srcLang"><option>китайского</option><option>корейского</option><option>японского</option><option>английского</option><option value="auto">определить сам</option></select></div>
+        <div><label for="dstLang">На язык</label>
+          <select id="dstLang"><option>русский</option><option>узбекский</option><option>английский</option></select></div>
+      </div>
+      <label for="src">Текст главы</label>
+      <textarea id="src" placeholder="Вставь сюда оригинал главы…"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="go" id="go">Перевести</button>
+        <button id="stop" disabled>Стоп</button>
+        <button id="copy">Копировать перевод</button>
+      </div>
+      <div style="margin-top:12px" class="bar"><i id="prog"></i></div>
+      <p class="status" id="status"></p>
+    </div>
+    <article class="reader"><div id="out"></div></article>
+    <div class="row"><button id="learn" disabled>Обновить заметки по этой главе</button></div>
+    <p class="hint">После перевода нажми «Обновить заметки»: нейросеть допишет краткое содержание, новые имена и термины, и следующие главы будут переводиться последовательнее.</p>
+  </section>
+
+  <aside class="notes">
+    <details class="card" id="setCard"><summary>Нейросеть и ключ</summary><div>
+      <label for="provider">Сервис (все бесплатные)</label>
+      <select id="provider"></select>
+      <p class="hint" id="provHint"></p>
+      <label for="apiKey">API-ключ</label>
+      <input id="apiKey" type="password" autocomplete="off" placeholder="Вставь бесплатный ключ">
+      <label for="model">Модель</label>
+      <input id="model" list="modelList" placeholder="название модели">
+      <datalist id="modelList"></datalist>
+      <div class="row" style="margin-top:10px"><button id="loadModels">Проверить ключ и загрузить модели</button></div>
+      <p class="hint">Ключ хранится только на этом телефоне.</p>
+    </div></details>
+    <details class="card" open><summary>Глоссарий</summary><div>
+      <textarea id="glossary" rows="7" placeholder="师兄 = старший брат-ученик&#10;林动 = Линь Дун&#10;灵气 = духовная ци"></textarea>
+      <p class="hint">По одному на строку: оригинал = перевод. Эти слова всегда переводятся одинаково.</p></div></details>
+    <details class="card" open><summary>Персонажи и их манера речи</summary><div>
+      <textarea id="chars" rows="6" placeholder="Линь Дун — спокойный, говорит коротко, с сухим юмором&#10;Сяо Янь — язвительная, постоянно подкалывает"></textarea>
+      <p class="hint">Помогает понять, где сарказм, где грубость, а где серьёзная речь.</p></div></details>
+    <details class="card"><summary>Краткое содержание прошлых глав</summary><div>
+      <textarea id="summary" rows="7" placeholder="Что уже произошло: кто с кем враждует, кто кому кем приходится…"></textarea></div></details>
+    <details class="card"><summary>Стиль перевода</summary><div>
+      <textarea id="style" rows="4" placeholder="Например: обращения шисюн/шимэй оставлять; мат смягчать; ранги культивации — с заглавной."></textarea></div></details>
+    <p class="hint">Всё сохраняется на телефоне автоматически.</p>
+  </aside>
+</main>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true"><div class="card">
+  <p id="dlgText" style="margin:0 0 10px;font-weight:700"></p>
+  <input id="dlgInput">
+  <div class="row" style="margin-top:12px"><button id="dlgCancel">Отмена</button><button class="go" id="dlgOk">ОК</button></div>
+</div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const PROVIDERS = {
+  gemini:{name:'Google Gemini (лучший для китайского)',base:'https://generativelanguage.googleapis.com/v1beta/openai',model:'gemini-flash-latest',keyUrl:'https://aistudio.google.com/apikey',hint:'Ключ: aistudio.google.com/apikey, войди через Google и нажми «Create API key». Карта не нужна.'},
+  groq:{name:'Groq (очень быстрый)',base:'https://api.groq.com/openai/v1',model:'openai/gpt-oss-120b',keyUrl:'https://console.groq.com/keys',hint:'Ключ: console.groq.com/keys, регистрация по почте, без карты.'},
+  openrouter:{name:'OpenRouter (много бесплатных моделей)',base:'https://openrouter.ai/api/v1',model:'',keyUrl:'https://openrouter.ai/keys',hint:'Ключ: openrouter.ai/keys. Бесплатные модели заканчиваются на «:free»: нажми «Загрузить модели» и выбери одну. Лимит около 50 запросов в день.'},
+  mistral:{name:'Mistral',base:'https://api.mistral.ai/v1',model:'mistral-large-latest',keyUrl:'https://console.mistral.ai/api-keys',hint:'Ключ: console.mistral.ai/api-keys, бесплатный режим, нужен номер телефона.'}
+};
+const FIELDS=['glossary','chars','summary','style','srcLang','dstLang'];
+const LS='novel-translator-app-v1', LSK='novel-translator-settings-v1';
+let novels={}, cur=null, stopped=false, lastSrc='', lastOut='', settings={provider:'gemini',keys:{},models:{}};
+
+// ---- native bridge
+const pending={}; let seq=0;
+window.__nativeDone=(id,res)=>{const p=pending[id];if(!p)return;delete pending[id];try{p(JSON.parse(res))}catch(e){p({status:0,body:String(e)})}};
+function http(method,url,key,body){return new Promise(res=>{const id='r'+(++seq);pending[id]=res;
+  if(window.Native)Native.request(id,method,url,key,body||'');else res({status:0,body:'Нет моста Android'})})}
+
+async function llm(prompt){
+  const p=PROVIDERS[settings.provider], key=(settings.keys[settings.provider]||'').trim(), model=(settings.models[settings.provider]||p.model||'').trim();
+  if(!key){$('setCard').open=true;throw new Error('Вставь API-ключ в разделе «Нейросеть и ключ».')}
+  if(!model){$('setCard').open=true;throw new Error('Выбери модель в разделе «Нейросеть и ключ».')}
+  for(let attempt=0;attempt<3;attempt++){
+    const r=await http('POST',p.base+'/chat/completions',key,JSON.stringify({model,temperature:0.7,messages:[{role:'user',content:prompt}]}));
+    if(stopped)throw new Error('stopped');
+    if(r.status===429||r.status===503){status(`Сервис просит подождать (лимит). Повтор через ${20*(attempt+1)} с…`);await sleep(20000*(attempt+1));continue}
+    let j=null;try{j=JSON.parse(r.body)}catch(e){}
+    if(r.status<200||r.status>=300){const m=j&&(j.error&&(j.error.message||j.error)||j.message||j[0]&&j[0].error&&j[0].error.message);throw new Error(`Ошибка ${r.status||'сети'}: ${typeof m==='string'?m:String(r.body).slice(0,200)}`)}
+    const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+    if(!t)throw new Error('Пустой ответ от модели. Попробуй другую модель.');
+    return String(t).replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+  }
+  throw new Error('Лимит бесплатных запросов исчерпан. Подожди или выбери другой сервис.');
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---- storage
+function uidGen(){return 'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function blank(title){return {title,glossary:'',chars:'',summary:'',style:'',srcLang:'китайского',dstLang:'русский',updated:Date.now()}}
+function load(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v&&v.novels){novels=v.novels;cur=v.cur}}catch(e){}
+  try{const s=JSON.parse(localStorage.getItem(LSK)||'null');if(s)settings=Object.assign(settings,s)}catch(e){}}
+function save(){try{localStorage.setItem(LS,JSON.stringify({novels,cur}));localStorage.setItem(LSK,JSON.stringify(settings))}catch(e){}}
+function ensureOne(){if(!Object.keys(novels).length){const id=uidGen();novels[id]=blank('Моя новелла');cur=id}if(!novels[cur])cur=Object.keys(novels)[0]}
+function renderPicker(){const sel=$('novel');sel.textContent='';
+  Object.entries(novels).sort((a,b)=>b[1].updated-a[1].updated).forEach(([id,n])=>{const o=document.createElement('option');o.value=id;o.textContent=n.title||'Без названия';sel.appendChild(o)});sel.value=cur}
+function fillForm(){const n=novels[cur];FIELDS.forEach(f=>{if(n[f]!=null)$(f).value=n[f]})}
+function grab(){const n=novels[cur];FIELDS.forEach(f=>n[f]=$(f).value);n.updated=Date.now();save()}
+function renderSettings(){const sel=$('provider');sel.textContent='';
+  Object.entries(PROVIDERS).forEach(([k,p])=>{const o=document.createElement('option');o.value=k;o.textContent=p.name;sel.appendChild(o)});
+  sel.value=settings.provider;const p=PROVIDERS[settings.provider];$('provHint').textContent=p.hint;
+  $('apiKey').value=settings.keys[settings.provider]||'';$('model').value=settings.models[settings.provider]||p.model;$('modelList').textContent='';
+  if(!settings.keys[settings.provider])$('setCard').open=true}
+
+function ask(text,val){return new Promise(res=>{$('dlgText').textContent=text;$('dlgInput').value=val||'';$('dlg').classList.add('on');$('dlgInput').focus();
+  const done=v=>{$('dlg').classList.remove('on');$('dlgOk').onclick=$('dlgCancel').onclick=null;res(v)};
+  $('dlgOk').onclick=()=>done($('dlgInput').value.trim());$('dlgCancel').onclick=()=>done(null)})}
+
+// ---- translation (same logic as the web version)
+function isCJK(s){const m=s.match(/[぀-ヿ一-鿿가-힯]/g);return m&&m.length>s.length*0.3}
+function chunks(text){const limit=isCJK(text)?1400:3800,paras=text.replace(/\r/g,'').split(/\n+/).map(p=>p.trim()).filter(Boolean),out=[];let buf='';
+  for(const p of paras){if(buf&&(buf.length+p.length)>limit){out.push(buf);buf=''}
+    if(p.length>limit){for(let i=0;i<p.length;i+=limit)out.push(p.slice(i,i+limit));continue}buf+=(buf?'\n\n':'')+p}
+  if(buf)out.push(buf);return out}
+function buildPrompt(n,part,prev,idx,total){
+  const src=n.srcLang==='auto'?'the source language (detect it)':({'китайского':'Chinese','корейского':'Korean','японского':'Japanese','английского':'English'}[n.srcLang]||n.srcLang);
+  const dst=({'русский':'Russian','узбекский':'Uzbek (Latin script)','английский':'English'}[n.dstLang]||'Russian');
+  return `You are an award-winning literary translator of web novels from ${src} into ${dst}. Your translations read as if the book had been written in ${dst} by a skilled novelist.
+
+Translate meaning, voice and subtext — never word-for-word.
+RULES
+1. Preserve every character's tone exactly: sarcasm, irony, mockery, arrogance, coldness, rudeness, shyness, flirting, humor. If a line is sarcastic or a jab in the original, it must land as sarcasm or a jab in ${dst}. Keep each character's individual way of speaking consistent with the character notes.
+2. Idioms, chengyu, proverbs, puns and slang: use natural ${dst} equivalents with the same effect; never literal calques. Keep the emotional intensity (do not soften insults or exaggerate politeness).
+3. Names, titles, ranks, techniques and terms: use the glossary EXACTLY. New names: transliterate consistently using the standard system for ${dst} (for Chinese→Russian use the Palladius system).
+4. Natural prose: varied rhythm, idiomatic word order, correct ${dst} dialogue punctuation${dst==='Russian'?' (dialogue lines start with an em dash «—», quotes as «»)':''}. No translationese.
+5. Keep paragraphing. Do not add, omit, censor or summarize. No translator notes, no comments, no headings you invented.
+6. Output ONLY the translated text of the passage below.
+
+NOVEL CONTEXT
+Story so far: ${n.summary||'(not provided)'}
+Characters and how they speak:
+${n.chars||'(not provided)'}
+Glossary (original = translation):
+${n.glossary||'(empty)'}
+Style requirements: ${n.style||'(none)'}
+${prev?`\nEnd of the previous passage, already translated (for continuity only, do not repeat it):\n…${prev}\n`:''}
+PASSAGE ${idx+1} of ${total}:
+${part}`}
+
+async function translate(){
+  const text=$('src').value.trim();if(!text){status('Сначала вставь текст главы.',true);return}
+  grab();const n=novels[cur],parts=chunks(text);stopped=false;
+  $('out').textContent='';$('go').disabled=true;$('stop').disabled=false;$('learn').disabled=true;let done='';
+  try{
+    for(let i=0;i<parts.length;i++){
+      status(`Перевожу часть ${i+1} из ${parts.length}…`);prog(i/parts.length);
+      const t=await llm(buildPrompt(n,parts[i],done.slice(-600),i,parts.length));
+      done+=(done?'\n\n':'')+t;$('out').textContent=done;
+    }
+    prog(1);status('Готово. Глава переведена.');
+  }catch(e){status(e.message==='stopped'?'Остановлено.':e.message,e.message!=='stopped')}
+  $('go').disabled=false;$('stop').disabled=true;lastSrc=text;lastOut=done;$('learn').disabled=!done;
+}
+function status(t,bad){const s=$('status');s.textContent=t;s.className='status'+(bad?' err':'')}
+function prog(f){$('prog').style.width=Math.round(f*100)+'%'}
+
+async function learn(){
+  if(!lastOut)return;const n=novels[cur];$('learn').disabled=true;status('Обновляю заметки…');stopped=false;
+  const p=`You maintain translator notes for a web novel. Based on the ORIGINAL chapter and its TRANSLATION, return ONLY a JSON object, no markdown:
+{"summary":"updated story-so-far in Russian, max 900 characters, merging the old summary with this chapter's events",
+ "glossary":["original = translation", ...new proper names/terms used in the translation that are NOT already in the glossary],
+ "chars":["Name — how they speak (Russian, short)", ...only characters NOT already in the notes]}
+OLD SUMMARY: ${n.summary||'(none)'}
+CURRENT GLOSSARY:
+${n.glossary||'(empty)'}
+CURRENT CHARACTER NOTES:
+${n.chars||'(empty)'}
+ORIGINAL:
+${lastSrc.slice(0,9000)}
+TRANSLATION:
+${lastOut.slice(0,9000)}`;
+  try{const r=await llm(p);const m=r.match(/\{[\s\S]*\}/);const j=JSON.parse(m?m[0]:r);
+    if(typeof j.summary==='string'&&j.summary.trim())$('summary').value=j.summary.trim();
+    const add=(id,arr)=>{if(Array.isArray(arr)&&arr.length){const have=$(id).value.trim();const fresh=arr.map(String).map(s=>s.trim()).filter(s=>s&&!have.includes(s.split(/\s*[=—-]\s*/)[0]));if(fresh.length)$(id).value=(have?have+'\n':'')+fresh.join('\n')}};
+    add('glossary',j.glossary);add('chars',j.chars);grab();status('Заметки обновлены: проверь глоссарий и персонажей.');
+  }catch(e){status('Не получилось обновить заметки: '+e.message,true)}
+  $('learn').disabled=false;
+}
+
+async function loadModels(){
+  const p=PROVIDERS[settings.provider],key=(settings.keys[settings.provider]||'').trim();
+  if(!key){status('Сначала вставь ключ.',true);return}
+  status('Проверяю ключ…');const r=await http('GET',p.base+'/models',key,'');
+  if(r.status<200||r.status>=300){status(`Ключ не подошёл (ошибка ${r.status||'сети'}). Проверь, что он скопирован целиком.`,true);return}
+  let ids=[];try{const j=JSON.parse(r.body);ids=(j.data||j.models||[]).map(m=>String(m.id||m.name||'').replace(/^models\//,'')).filter(Boolean)}catch(e){}
+  if(settings.provider==='openrouter')ids=ids.filter(i=>i.endsWith(':free'));
+  if(settings.provider==='gemini')ids=ids.filter(i=>/gemini|gemma/.test(i)&&!/embed|image|tts|audio|veo|imagen/.test(i));
+  const dl=$('modelList');dl.textContent='';ids.forEach(i=>{const o=document.createElement('option');o.value=i;dl.appendChild(o)});
+  if(!$('model').value&&ids[0]){$('model').value=ids[0];settings.models[settings.provider]=ids[0];save()}
+  status(`Ключ работает. Доступно моделей: ${ids.length}. Нажми на поле «Модель», чтобы выбрать.`);
+}
+
+// ---- events
+FIELDS.forEach(f=>{$(f).addEventListener('input',grab);$(f).addEventListener('change',grab)});
+$('provider').addEventListener('change',e=>{settings.provider=e.target.value;save();renderSettings()});
+$('apiKey').addEventListener('input',e=>{settings.keys[settings.provider]=e.target.value.trim();save()});
+$('model').addEventListener('input',e=>{settings.models[settings.provider]=e.target.value.trim();save()});
+$('loadModels').addEventListener('click',loadModels);
+$('novel').addEventListener('change',e=>{cur=e.target.value;fillForm();save()});
+$('newNovel').addEventListener('click',async()=>{const t=await ask('Название новеллы');if(!t)return;const id=uidGen();novels[id]=blank(t);cur=id;renderPicker();fillForm();save()});
+$('delNovel').addEventListener('click',async()=>{const n=novels[cur];const t=await ask('Чтобы удалить «'+(n.title||'')+'», напиши: удалить');if(t!=='удалить')return;delete novels[cur];ensureOne();renderPicker();fillForm();save()});
+$('go').addEventListener('click',translate);
+$('stop').addEventListener('click',()=>{stopped=true;status('Останавливаю…')});
+$('learn').addEventListener('click',learn);
+$('copy').addEventListener('click',()=>{const t=$('out').textContent;if(!t)return;if(window.Native){Native.copy(t);status('Перевод скопирован.')}});
+
+load();ensureOne();renderPicker();fillForm();renderSettings();
+}
+</script>
+</body>
+</html>
